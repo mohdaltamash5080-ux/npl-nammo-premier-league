@@ -71,7 +71,9 @@ export class MatchState {
     const legal = !extra;
     let runs = outcome.runs || 0;
     // no dismissals (bowled / caught) on a no-ball or a free hit
-    const wicket = outcome.wicket && !extra && !inn.freeHit ? outcome.wicket : false;
+    const runOut = outcome.wicket === 'run out';
+    const wicket = outcome.wicket && (runOut || (!extra && !inn.freeHit)) ? outcome.wicket : false;
+    const outIdx = runOut && outcome.who === 'non' ? inn.nonStriker : inn.striker;
 
     let mark;
     if (extra === 'wd') {
@@ -91,12 +93,16 @@ export class MatchState {
       if (outcome.boundary === 6) s.sixes++;
       mark = String(runs || '•');
     }
+    if (runs % 2 === 1 && (!wicket || runOut)) [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
     if (wicket) {
-      inn.wkts++; b.wkts++; s.out = wicket;
-      mark = 'W';
-      if (inn.nextIn < 11) inn.striker = inn.nextIn++;
-    } else if (runs % 2 === 1) {
-      [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
+      inn.wkts++;
+      if (!runOut) b.wkts++; // run-outs aren't credited to the bowler
+      inn.batters[outIdx].out = wicket;
+      mark = runs && runOut ? `${runs}W` : 'W';
+      if (inn.nextIn < 11) {
+        if (inn.striker === outIdx) inn.striker = inn.nextIn++;
+        else inn.nonStriker = inn.nextIn++;
+      }
     }
     inn.thisOver.push({ mark, cls: wicket ? 'bw' : extra ? 'bx' : outcome.boundary === 6 ? 'b6' : outcome.boundary === 4 ? 'b4' : '' });
 

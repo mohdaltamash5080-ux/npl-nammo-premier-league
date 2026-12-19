@@ -27,6 +27,12 @@ const WAIST_HEIGHT = 1.0;      // full toss above waist height → no-ball
 const SHOULDER_HEIGHT = 1.45;  // short ball above shoulder height counts as a bouncer
 const MAX_BOUNCERS = 2;        // per over (IPL allows two)
 
+// Running AI: seconds the ball must still be away from the stumps to risk a run
+// (a run from a standing start takes ≈3.0 s; the estimate can be ~0.4 s optimistic)
+const RUN_SAFE_FIRST = 3.35;   // first run
+const RUN_SAFE_DEFEND = 3.7;   // after a defensive push (slower start)
+const RUN_SAFE_MORE = 3.2;     // turning for a 2nd / 3rd run
+
 export const DELIVERIES = {
   pace: { name: 'PACE', kph: [134, 149], swing: 0, turn: 0, seam: 0.35 },
   inswing: { name: 'INSWINGER', kph: [126, 141], swing: 2.1, turn: 0, seam: 0.15 },
@@ -162,6 +168,8 @@ export class Game {
   }
 
   quit() {
+    this.hud.runButton(false, 'RUN');
+    this.runBtnState = null;
     this.phase = 'menu';
     this.cam.set('menu');
     this.placeForMenu();
@@ -190,6 +198,8 @@ export class Game {
     this.keeperCollect = false;
     this.noBall = null;
     this.creaseCross = null;
+    this.runBtnState = null;
+    this.updateRunButton();
     this.contactMade = false;
     if (this.match?.inn.freeHit) this.hud.banner('FREE HIT', 'Batter can\'t be bowled or caught', { ms: 2200 });
 
@@ -557,7 +567,14 @@ export class Game {
   // ------------------------------------------------------------------ fielding callbacks
   throwEnd() {
     // throw to the end the striker is running towards (default: keeper)
-    if (this.running.running && this.running.dir > 0 && this.running.progress > 0.3) return new THREE.Vector3(0, 0, PITCH_HALF);
+    // throw to the end where the batter has further to go
+    if (this.running.running) {
+      const dir = this.running.dir; // striker heading to sign(dir) end
+      const sLeft = Math.abs(dir * 8.95 - this.striker.pos.z);
+      const nLeft = Math.abs(-dir * 8.95 - this.nonStriker.pos.z);
+      const endZ = sLeft >= nLeft ? dir : -dir;
+      return new THREE.Vector3(0, 0, endZ * PITCH_HALF);
+    }
     return new THREE.Vector3(0, 0, -PITCH_HALF);
   }
 
@@ -619,10 +636,11 @@ export class Game {
     let runs = 0, boundary = 0;
     if (o.boundary) { runs = o.boundary; boundary = o.boundary; }
     else if (!o.wicket) runs = this.running.completed;
+    else if (o.wicket === 'run out') runs = o.runsBefore || 0;
     const wasFreeHit = this.match.inn.freeHit;
     const wide = !this.noBall && !o.wicket && this.isWide();
     const extra = this.noBall ? 'nb' : wide ? 'wd' : null;
-    const res = { runs, boundary, wicket: o.wicket || false, extra };
+    const res = { runs, boundary, wicket: o.wicket || false, extra, who: o.who };
     const rec = this.match.record(res);
     this.hud.scoreboard(this.match);
     const inn = this.match.inn;
@@ -636,12 +654,14 @@ export class Game {
       this.audio.cheer(0.8, 2.5);
       this.umpire.play(extra === 'nb' ? C.UMPIRE_NOBALL : C.UMPIRE_STAND, { fade: 0.2 });
     } else if (rec.wicket) {
-      this.hud.banner('OUT!', o.wicket === 'bowled' ? 'BOWLED' : `CAUGHT · ${o.by.toUpperCase()}`, { out: true, ms: 2600 });
+      const how = o.wicket === 'bowled' ? 'BOWLED' : o.wicket === 'run out' ? `RUN OUT · ${o.who === 'non' ? 'NON-STRIKER' : 'STRIKER'}${runs ? ` · ${runs} RUN${runs > 1 ? 'S' : ''} COMPLETED` : ''}` : `CAUGHT · ${o.by.toUpperCase()}`;
+      this.hud.banner(o.wicket === 'run out' ? 'RUN OUT!' : 'OUT!', how, { out: true, ms: 2600 });
       W.showOnScreen('WICKET', o.wicket.toUpperCase(), '#b5002a');
       W.cheer(batterPOV ? 0.5 : 1, 3);
       if (batterPOV) this.audio.groan(); else this.audio.cheer(1, 3);
-      this.striker.play(C.DEJECTED, { fade: 0.3 });
-      this.strikerSwing.setMode('carry');
+      const outActor = o.wicket === 'run out' && o.who === 'non' ? this.nonStriker : this.striker;
+      outActor.play(C.DEJECTED, { fade: 0.3 });
+      (outActor === this.striker ? this.strikerSwing : this.nonSwing).setMode('carry');
       this.bowler.locoLocked = true;
       this.bowler.play(C.BOWLER_CELEBRATE, { fade: 0.2 });
       this.umpire.play(C.UMPIRE_OUT, { fade: 0.2 });
@@ -683,6 +703,25 @@ export class Game {
     if (this.contactMade || !this.creaseCross) return false;
     const x = this.creaseCross.x;
     return x < -(WIDE_LINE + BALL_RADIUS) || x > LEG_WIDE;
+  }
+
+  /** RUN button / R key while batting: set off, or call for another run at the turn. */
+  callRun() {
+    if (this.userBowling || this.phase !== 'live' || this.outcome || this.ballMode === 'heldBy' && this.fielding.state === 'caught') return;
+    const r = this.running.call();
+    if (r === 'start') this.hud.timing('RUN!', 'good');
+    else if (r === 'more') this.hud.timing(`COME ON, ${this.running.completed + 2}!`, 'good');
+    this.audio.click();
+    this.updateRunButton();
+  }
+
+  updateRunButton() {
+    const show = !this.userBowling && !this.paused && this.phase === 'live' && !this.outcome && !this.running.finished;
+    const label = !this.running.running ? 'RUN' : this.running.wantMore ? `${this.running.completed + 2} ✓` : `${['2ND', '3RD', '4TH', '5TH'][Math.min(3, this.running.completed)]} RUN?`;
+    const st = show ? label : null;
+    if (st === this.runBtnState) return;
+    this.runBtnState = st;
+    this.hud.runButton(show, label, this.running.wantMore);
   }
 
   callNoBall(reason) {
@@ -757,6 +796,7 @@ export class Game {
       this.updateReplay(dtReal);
     } else {
       this.updatePhase(dt);
+      if (this.phase !== 'menu') this.updateRunButton();
       for (const a of this.allActors) a.update(dt);
       this.updateBallVisual();
       if (this.phase !== 'menu') this.replay.capture(dt);
@@ -856,7 +896,8 @@ export class Game {
       if (!this.running.running) this.nonStriker.moveTo(new THREE.Vector3(NON_STRIKER_HOME.x, 0, NON_STRIKER_HOME.z - 1.6), 1.6, dt, 0.1, 3);
     }
     if (this.running.running && this.phase !== 'dead') {
-      this.running.update(dt, () => this.fielding.estimateReturn() > 3.1, false);
+      const auto = this.userBowling || this.settings.running !== 'manual';
+      this.running.update(dt, () => auto && this.fielding.estimateReturn() > RUN_SAFE_MORE, false);
     }
   }
 
@@ -989,7 +1030,15 @@ export class Game {
           const catcher = this.throwTarget.z < 0 ? this.keeper : this.bowler;
           this.ballMode = 'heldBy';
           this.ballHolder = catcher;
-          this.endBall({});
+          const who = d < 1.6 ? this.running.runOutAt(this.throwTarget.z) : null;
+          if (who) {
+            const W = this.throwTarget.z < 0 ? this.stadium.wickets.striker : this.stadium.wickets.bowler;
+            W.break(this.ball.vel.clone().setLength(6));
+            this.audio.stumps();
+            const runs = this.running.completed;
+            this.running.stop();
+            this.endBall({ wicket: 'run out', who, runsBefore: runs, actor: catcher });
+          } else this.endBall({});
         }
       }
     }
@@ -997,12 +1046,25 @@ export class Game {
       this.fielding.update(dt, this.ballMesh.position, this.ball, this);
     }
     // running decision
-    if (!this.running.running && !this.running.finished && this.time >= this.runDecisionAt && !this.outcome) {
+    const autoRun = this.userBowling || this.settings.running !== 'manual';
+    if (autoRun && !this.running.running && !this.running.finished && this.time >= this.runDecisionAt && !this.outcome) {
       const eta = this.fielding.estimateReturn();
-      if (eta > 3.0 && !this.shot?.defend) this.running.start();
-      else if (this.shot?.defend && eta > 4.5) this.running.start();
-      else this.runDecisionAt = this.time + 0.25;
+      if (eta > (this.shot?.defend ? RUN_SAFE_DEFEND : RUN_SAFE_FIRST)) this.running.start();
+      else this.runDecisionAt = this.time + 0.15;
     }
+    // keeper and bowler get over the stumps to take the return
+    if (!this.outcome) {
+      if (this.fielding.chaser !== this.fielding.keeper) {
+        this.keeper.locoLocked = false;
+        this.keeper.moveTo({ x: 0.15, z: -10.75 }, 5, dt, 0.2);
+        this.keeper.face(this.ballMesh.position.x, this.ballMesh.position.z, dt, 6);
+      }
+      if (this.fielding.chaser !== this.fielding.bowlerF && !this.bowler.locoLocked) {
+        this.bowler.moveTo({ x: -0.3, z: 10.7 }, 6, dt, 0.2);
+        if (this.bowler.speed < 0.5) this.bowler.face(this.ballMesh.position.x, this.ballMesh.position.z, dt, 6);
+      }
+    }
+    this.updateRunButton();
     if (this.liveTimer > 14) this.endBall({});
   }
 

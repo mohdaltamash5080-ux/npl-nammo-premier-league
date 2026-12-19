@@ -140,6 +140,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05030f; col
 .bowl-btn.armed { background: radial-gradient(circle at 35% 30%, #c9fff5, var(--teal) 50%, #0a8f7c); }
 .side-toggle { display: flex; gap: 4px; }
 
+.run-btn { position: absolute; right: calc(126px + var(--safe-r)); bottom: 84px; width: 104px; height: 104px; border-radius: 50%; border: 0; pointer-events: auto; font-weight: 900; font-size: 18px; letter-spacing: 1.5px; color: #062b23; background: radial-gradient(circle at 35% 30%, #d6fff6, var(--teal) 50%, #0a8f7c); box-shadow: 0 8px 26px rgba(25,227,196,0.45); cursor: pointer; animation: pop .25s ease-out; }
+.run-btn:active { transform: scale(0.94); }
+.run-btn.armed { background: radial-gradient(circle at 35% 30%, #fff3b0, var(--gold) 45%, var(--orange)); color: #1b0d3d; }
+@media (max-height: 420px) { .run-btn { width: 84px; height: 84px; right: calc(104px + var(--safe-r)); font-size: 15px; } }
 #next-btn { position: absolute; right: calc(16px + var(--safe-r)); bottom: 80px; pointer-events: auto; }
 
 @media (max-height: 420px) {

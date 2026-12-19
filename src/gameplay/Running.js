@@ -25,6 +25,30 @@ export class Running {
     this.turnedBack = false;
     this.finished = false;
     this.progress = 0;
+    this.wantMore = false;   // player tapped RUN during a run → take another at the turn
+  }
+
+  /** Called when the ball reaches the stumps at end z (±10.06). Returns who is short of their ground. */
+  runOutAt(endZ) {
+    if (!this.running) return null;
+    const sign = Math.sign(endZ);
+    const short = (a) => a.pos.z * sign < 8.55; // bat not yet grounded behind the popping crease
+    if (Math.sign(this.dir) === sign && short(this.s.actor)) return 'striker';
+    if (Math.sign(-this.dir) === sign && short(this.n.actor)) return 'non';
+    return null;
+  }
+
+  /** Player asks for a run: start running, or queue another run at the turn. */
+  call() {
+    if (!this.running && !this.finished) { this.start(); return 'start'; }
+    if (this.running && !this.stopRequested) { this.wantMore = true; return 'more'; }
+    return null;
+  }
+
+  stop() {
+    this.running = false;
+    this.finished = true;
+    this.s.actor.idleClip = this.n.actor.idleClip = IDLE;
   }
 
   start() {
@@ -55,12 +79,10 @@ export class Running {
     if (sArr) {
       if (!this.turnedBack) this.completed += 1;
       this.turnedBack = false;
-      if (!this.stopRequested && decide()) this.dir = -this.dir;
-      else {
-        this.running = false;
-        this.finished = true;
-        this.s.actor.idleClip = this.n.actor.idleClip = IDLE;
-      }
+      const more = this.wantMore;
+      this.wantMore = false;
+      if (!this.stopRequested && (more || decide())) this.dir = -this.dir;
+      else this.stop();
     }
   }
 }

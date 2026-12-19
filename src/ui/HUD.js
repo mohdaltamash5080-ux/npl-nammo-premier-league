@@ -74,6 +74,13 @@ export class HUD {
       ? 'linear-gradient(180deg,#1a6cff,#0b3fa8)' : 'linear-gradient(180deg,#f4c20d,#b58a00)';
   }
 
+  runButton(show, label, armed) {
+    const b = document.getElementById('run-btn');
+    b.classList.toggle('hidden', !show);
+    b.classList.toggle('armed', !!armed);
+    b.textContent = label;
+  }
+
   meter(v) { this.el.needle.style.bottom = `${v * 100}%`; }
 
   fps(engine) {

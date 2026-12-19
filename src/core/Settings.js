@@ -7,6 +7,7 @@ const DEFAULTS = {
   sound: true,
   replays: 'auto',
   overs: 2,
+  running: 'assist',
 };
 
 export function loadSettings() {

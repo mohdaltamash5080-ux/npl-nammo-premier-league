@@ -37,9 +37,18 @@ Timing is everything. A swipe starts the downswing, and the bat meets the ball a
 | **No-ball: 3rd bouncer** | More than two short balls above shoulder height in one over (IPL allows two) | as above |
 | **Free hit** | The next delivery after any no-ball. It carries over if that ball is itself a wide or no-ball. | The batter can't be bowled or caught. The scoreboard shows FREE HIT. |
 
-The umpire signals wides (both arms out), no-balls (one arm out), fours, sixes and outs. The over tracker shows `wd`/`nb` in orange, and the scoreboard shows the extras total. Byes, leg-byes, LBW and run-outs are not modelled yet.
+The umpire signals wides (both arms out), no-balls (one arm out), fours, sixes and outs. The over tracker shows `wd`/`nb` in orange, and the scoreboard shows the extras total. Byes, leg-byes and LBW are not modelled yet.
 
-Desktop keys for testing: arrow keys / Q E Z C to hit, Space to defend, B to bowl.
+### Running between the wickets
+
+After you hit the ball, a green **RUN** button appears. Tap it to set off; tap again mid-run to call for the next one (it turns gold, e.g. **2 ✓**). Choose the style in **Settings → Running**:
+
+- **Auto + Run button** (default): the batters take the safe runs themselves, and you can push for extra ones.
+- **Manual**: the batters only run when you tap RUN.
+
+**Run-outs.** If a fielder's throw reaches the stumps before a batter has made their ground at that end, that batter is run out. It can be either the striker or the non-striker. Runs already completed still count, and run-outs can happen on no-balls and free hits. The keeper and bowler move to the stumps to take the return, and fielders throw to the end where the batter has further to go.
+
+Desktop keys for testing: arrow keys / Q E Z C to hit, Space to defend, R to run, B to bowl.
 
 ## Features
 

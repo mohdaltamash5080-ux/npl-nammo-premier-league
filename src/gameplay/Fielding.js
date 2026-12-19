@@ -15,7 +15,14 @@ export const FIELD_POSITIONS = [
   { name: 'Long-on', x: 40, z: 44 },
 ];
 
-const FIELDER_SPEED = 7.2;
+const FIELDER_SPEED = 6.6;
+const FIELDER_ACCEL = 6;
+function timeToCover(d, vmax, a = FIELDER_ACCEL) {
+  const dAcc = (vmax * vmax) / (2 * a);
+  return d <= dAcc ? Math.sqrt((2 * d) / a) : vmax / a + (d - dAcc) / vmax;
+}
+const PICKUP_TIME = 0.5;       // bend, gather and set before the throw
+const RETURN_OVERHEAD = PICKUP_TIME + 0.34 + 0.15; // pickup + throw wind-up + transfer
 
 /**
  * Fielding AI: predicts the ball, assigns the fielder who can intercept first, runs them to it,
@@ -79,7 +86,8 @@ export class Fielding {
         if (!catchable && !stoppable) continue;
         if (f.isKeeper && s.pos.z > p0.z + 4) continue; // keeper only takes balls coming back towards him
         const d = Math.hypot(s.pos.x - p0.x, s.pos.z - p0.z) - (f.isKeeper ? 1.4 : 1.1);
-        const tNeed = d <= 0 ? 0 : f.react + d / f.speed;
+        // fielders must react, then accelerate (≈6 m/s²) – a firm shot into a gap beats them
+        const tNeed = d <= 0 ? 0 : f.react + timeToCover(d, f.speed);
         if (tNeed <= s.t) {
           if (!best || s.t < best.t) best = { f, t: s.t, pos: s.pos.clone(), catchable, slack: s.t - tNeed };
           break;
@@ -116,11 +124,11 @@ export class Fielding {
   estimateReturn() {
     if (this.state === 'thrown') return this.throwETA - this.throwElapsed;
     if (this.state === 'held') return 0.8;
-    if (this.state === 'gather') return 1.1 + this.throwDistance() / 27;
+    if (this.state === 'gather') return Math.max(0.3, RETURN_OVERHEAD - this.gatherT) + this.throwDistance() / 22;
     if (this.state === 'chase' && this.plan) {
       const remaining = Math.max(0, this.plan.t - this.elapsed);
       const extra = this.plan.hopeless ? 4 : 0;
-      return remaining + 1.1 + this.throwDistance() / 27 + extra;
+      return remaining + RETURN_OVERHEAD + this.throwDistance() / 22 + extra;
     }
     return 0;
   }
@@ -182,7 +190,7 @@ export class Fielding {
     if (this.state === 'gather') {
       const a = this.holder.actor;
       this.gatherT += dt;
-      if (this.gatherT > PICKUP.duration * 0.6 && !this.throwStarted) {
+      if (this.gatherT > PICKUP_TIME && !this.throwStarted) {
         this.throwStarted = true;
         const end = game.throwEnd();
         a.face(end.x, end.z, 1, 1);
@@ -232,7 +240,7 @@ export class Fielding {
     this.holder.actor.h.ballHolder.getWorldPosition(from);
     const to = end.clone().setY(1.0);
     const dist = Math.hypot(to.x - from.x, to.z - from.z);
-    const vh = THREE.MathUtils.clamp(dist * 0.9 + 12, 16, 31);
+    const vh = THREE.MathUtils.clamp(dist * 0.7 + 10, 13, 26); // realistic flat return
     const t = dist / vh * 1.04;
     const vy = (to.y - from.y + 0.5 * 9.81 * t * t) / t;
     const dir = new THREE.Vector3(to.x - from.x, 0, to.z - from.z).normalize();

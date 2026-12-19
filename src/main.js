@@ -67,6 +67,7 @@ async function boot() {
     'adaptive-seg': ['a', settings.adaptive ? '1' : '0', (v) => { settings.adaptive = v === '1'; if (!settings.adaptive) { engine.renderScale = 1; engine.resize(); } }],
     'sound-seg': ['s', settings.sound ? '1' : '0', (v) => { settings.sound = v === '1'; audio.setEnabled(settings.sound); }],
     'replay-seg': ['r', settings.replays, (v) => { settings.replays = v; }],
+    'running-seg': ['run', settings.running, (v) => { settings.running = v; }],
   };
   for (const [id, [key, cur, fn]] of Object.entries(segs)) {
     const btns = $(id).querySelectorAll('button');
@@ -123,6 +124,8 @@ async function boot() {
     document.querySelectorAll('[data-side]').forEach((x) => x.classList.toggle('active', x === b));
   }));
   $('bowl-btn').onclick = () => game.bowlPress();
+  $('run-btn').addEventListener('pointerdown', (e) => { e.stopPropagation(); game.callRun(); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyR') game.callRun(); });
   addEventListener('keydown', (e) => { if (e.code === 'KeyB') game.bowlPress(); });
 
   // ---------------------------------------------------------------- loop

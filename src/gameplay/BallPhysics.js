@@ -130,10 +130,11 @@ export class BallState {
 
 /**
  * Solves the launch velocity so a delivery released at `from` at `speed` (m/s) pitches at
- * `target` (x,z), accounting for drag and swing. A few shooting iterations are plenty.
+ * `target` (x,z), accounting for drag and swing. Landing distance is monotonic in the launch
+ * angle, so the vertical component is found by bisection (it can't diverge), then the aim line is
+ * corrected for swing; a few outer passes converge to millimetres.
  */
 export function solveDelivery(from, target, speed, swing) {
-  const horiz = Math.hypot(target.x - from.x, target.z - from.z);
   const make = (vy, aimX) => {
     const vh = Math.sqrt(Math.max(1, speed * speed - vy * vy));
     const d = new THREE.Vector3(aimX - from.x, 0, target.z - from.z).normalize();
@@ -146,23 +147,24 @@ export function solveDelivery(from, target, speed, swing) {
   const land = (b) => {
     const s = b.clone();
     let tt = 0;
-    while (s.bounces === 0 && tt < 4) { s.substep(1 / 480, null); tt += 1 / 480; }
-    return { ex: s.pos.x - target.x, ez: s.pos.z - target.z };
+    while (s.bounces === 0 && tt < 5) { s.substep(1 / 480, null); tt += 1 / 480; }
+    return { ex: s.pos.x - target.x, ez: s.pos.z - target.z }; // ez > 0: landed short (ball travels −z)
   };
-  const t0 = horiz / speed;
-  let vyA = (BALL_RADIUS - from.y + 0.5 * G * t0 * t0) / t0;
   let aimX = target.x;
-  let rA = land(make(vyA, aimX));
-  let vyB = vyA + 0.4;
-  let rB = land(make(vyB, aimX));
-  for (let it = 0; it < 10; it++) {
-    if (Math.abs(rB.ez) < 0.01 && Math.abs(rB.ex) < 0.01) break;
-    const denom = rB.ez - rA.ez;
-    let vyN = Math.abs(denom) > 1e-6 ? vyB - rB.ez * (vyB - vyA) / denom : vyB + 0.1;
-    vyN = THREE.MathUtils.clamp(vyN, -speed * 0.6, speed * 0.6);
-    aimX -= rB.ex;
-    vyA = vyB; rA = rB;
-    vyB = vyN; rB = land(make(vyB, aimX));
+  let vy = 0;
+  for (let pass = 0; pass < 5; pass++) {
+    // bisection on vy: steep down lands short (ez > 0), lofted lands long (ez < 0)
+    let lo = -speed * 0.55, hi = speed * 0.6;
+    for (let i = 0; i < 32; i++) {
+      const mid = (lo + hi) / 2;
+      if (land(make(mid, aimX)).ez > 0) lo = mid; else hi = mid;
+      if (hi - lo < 1e-4) break;
+    }
+    vy = (lo + hi) / 2;
+    const r = land(make(vy, aimX));
+    if (Math.abs(r.ex) < 0.005 && Math.abs(r.ez) < 0.01) break;
+    // lateral error scales with how far down the pitch the aim point is
+    aimX -= r.ex;
   }
-  return make(vyB, aimX);
+  return make(vy, aimX);
 }
