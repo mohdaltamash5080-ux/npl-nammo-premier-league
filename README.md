@@ -25,6 +25,8 @@ Turn your phone to landscape. On Android/Chrome, use **⬇ INSTALL APP** in the 
 | **Bowling practice** | Bowl to an AI batter | Pick a delivery (Pace / Inswing / Outswing / Cutter / Off spin / Leg spin), **drag the marker** on the pitch to set line & length, tap **BOWL**, then tap **STOP** with the needle in the green zone. Accuracy decides pace and how close you land to the marker. OVER/ROUND changes the angle. |
 | **Quick match** | 1–5 overs a side. You bat first, then defend the total. | Same controls as above |
 
+**Fours and sixes.** Find the gaps along the ground for **fours**. Turn **LOFT** on and time it well to clear the rope for **sixes**. Lofted shots that are mistimed can be caught in the deep.
+
 Timing is everything. A swipe starts the downswing, and the bat meets the ball about 0.14 s later. Swipe early and the ball goes squarer on the leg side; swipe late and it goes squarer on the off side. Badly mistimed shots give edges and skiers.
 
 ### Extras & rules (IPL / T20 playing conditions)

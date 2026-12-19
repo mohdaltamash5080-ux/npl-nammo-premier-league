@@ -53,7 +53,7 @@ export class BallState {
     this.flightTime += h;
     if (this.rolling) {
       const sp = Math.hypot(v.x, v.z);
-      const decel = 2.4 + sp * 0.08; // grass rolling resistance
+      const decel = 1.1 + sp * 0.03; // fast, well-mown T20 outfield
       if (sp <= decel * h) { v.set(0, 0, 0); this.stopped = true; return; }
       const k = (sp - decel * h) / sp;
       v.x *= k; v.z *= k;
@@ -78,7 +78,9 @@ export class BallState {
       const pitchSurface = onPitch(p.x, p.z);
       const vin = -v.y;
       const e = pitchSurface ? 0.6 : 0.42;
-      const friction = pitchSurface ? (this.hit ? 0.8 : 0.9 - this.topspin * 0.05) : 0.72;
+      // skidding impacts keep most of their pace; steep ones (skiers) lose more on the grass
+      const steep = Math.min(1, vin / Math.max(1, Math.hypot(v.x, v.z)));
+      const friction = pitchSurface ? (this.hit ? 0.8 : 0.9 - this.topspin * 0.05) : 0.94 - 0.3 * steep;
       v.y = vin * e;
       v.x *= friction; v.z *= friction;
       if (this.bounces === 0 && !this.hit) {

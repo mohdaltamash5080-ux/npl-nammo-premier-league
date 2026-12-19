@@ -477,8 +477,8 @@ export class Game {
         elev = 24 + q * 10 - (q < 0.35 ? -18 : 0);
         if (q < 0.3) speed *= 0.55; // skied
       } else {
-        speed = (22 + 12 * q) * (0.9 + 0.15 * Math.min(1, vin / 38));
-        elev = s.path === 'back' ? rand(4, 12) : rand(1, 6);
+        speed = (24 + 12 * q) * (0.9 + 0.15 * Math.min(1, vin / 38));
+        elev = s.path === 'back' ? rand(0, 7) : rand(-3, 2.5); // kept down – skims along the grass
         if (q < 0.35) { speed *= 0.6; elev += 8; }
       }
       const label = ae < 0.022 ? ['PERFECT', 'perfect'] : ae < 0.05 ? ['GOOD TIMING', 'good'] : e < 0 ? ['EARLY', 'poor'] : ['LATE', 'poor'];

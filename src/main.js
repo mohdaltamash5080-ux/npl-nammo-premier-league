@@ -109,7 +109,7 @@ async function boot() {
     e.stopPropagation();
     game.ui.loft = !game.ui.loft;
     $('loft-btn').classList.toggle('on', game.ui.loft);
-    $('loft-btn').querySelector('span').textContent = game.ui.loft ? 'ON' : 'OFF';
+    $('loft-btn').querySelector('span').textContent = game.ui.loft ? 'ON · AIR' : 'OFF · SIXES';
   };
   document.querySelectorAll('[data-foot]').forEach((b) => b.addEventListener('click', () => {
     game.ui.foot = b.dataset.foot;
