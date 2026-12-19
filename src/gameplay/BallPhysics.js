@@ -1,0 +1,168 @@
+import * as THREE from 'three';
+
+export const BALL_RADIUS = 0.036;
+const G = 9.81;
+// 0.5·ρ·Cd·A / m  (ρ=1.2, Cd≈0.45, r=0.036 m, m=0.16 kg)
+const DRAG_K = 0.5 * 1.2 * 0.45 * Math.PI * BALL_RADIUS * BALL_RADIUS / 0.16;
+const STEP = 1 / 240;
+
+export function onPitch(x, z) { return Math.abs(x) < 1.55 && Math.abs(z) < 11.5; }
+
+/**
+ * Cricket-ball flight model: gravity, quadratic drag, conventional swing (lateral acceleration
+ * that grows through the flight), seam deviation and spin turn on the bounce, surface-dependent
+ * restitution/friction, then rolling resistance on the outfield.
+ */
+export class BallState {
+  constructor() {
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.swing = 0;       // lateral accel (m/s²) before first bounce
+    this.turn = 0;        // lateral Δv applied on first bounce
+    this.seam = 0;        // extra random Δv on first bounce
+    this.topspin = 0;     // forward skid factor
+    this.bounces = 0;
+    this.flightTime = 0;
+    this.rolling = false;
+    this.stopped = false;
+    this.hit = false;     // has been struck by the bat
+  }
+
+  copy(o) {
+    this.pos.copy(o.pos); this.vel.copy(o.vel);
+    this.swing = o.swing; this.turn = o.turn; this.seam = o.seam; this.topspin = o.topspin;
+    this.bounces = o.bounces; this.flightTime = o.flightTime; this.rolling = o.rolling; this.stopped = o.stopped; this.hit = o.hit;
+    return this;
+  }
+
+  clone() { return new BallState().copy(this); }
+
+  /** Integrates `dt` seconds. Returns an array of events ({type:'bounce', pos}) */
+  step(dt, events) {
+    let t = dt;
+    while (t > 1e-6) {
+      const h = Math.min(STEP, t);
+      t -= h;
+      this.substep(h, events);
+      if (this.stopped) break;
+    }
+  }
+
+  substep(h, events) {
+    const p = this.pos, v = this.vel;
+    this.flightTime += h;
+    if (this.rolling) {
+      const sp = Math.hypot(v.x, v.z);
+      const decel = 2.4 + sp * 0.08; // grass rolling resistance
+      if (sp <= decel * h) { v.set(0, 0, 0); this.stopped = true; return; }
+      const k = (sp - decel * h) / sp;
+      v.x *= k; v.z *= k;
+      p.x += v.x * h; p.z += v.z * h;
+      p.y = BALL_RADIUS;
+      return;
+    }
+    const speed = v.length();
+    // drag
+    const dk = DRAG_K * speed;
+    v.x -= v.x * dk * h; v.y -= v.y * dk * h; v.z -= v.z * dk * h;
+    // gravity
+    v.y -= G * h;
+    // swing before pitching (late swing: grows with flight time)
+    if (this.bounces === 0 && !this.hit && this.swing) {
+      v.x += this.swing * Math.min(1, 0.35 + this.flightTime * 1.6) * h;
+    }
+    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
+
+    if (p.y <= BALL_RADIUS) {
+      p.y = BALL_RADIUS;
+      const pitchSurface = onPitch(p.x, p.z);
+      const vin = -v.y;
+      const e = pitchSurface ? 0.6 : 0.42;
+      const friction = pitchSurface ? (this.hit ? 0.8 : 0.9 - this.topspin * 0.05) : 0.72;
+      v.y = vin * e;
+      v.x *= friction; v.z *= friction;
+      if (this.bounces === 0 && !this.hit) {
+        v.x += this.turn + this.seam;
+        // spinners grip and slow, pacers skid
+        const grip = Math.abs(this.turn) > 0.5 ? 0.86 : 1.0;
+        v.z *= grip;
+      }
+      this.bounces++;
+      events?.push({ type: 'bounce', pos: p.clone(), first: this.bounces === 1 });
+      if (v.y < 0.9) { v.y = 0; this.rolling = true; }
+    }
+  }
+
+  /** Predicts the trajectory: returns array of {t, pos, bounced} samples every `dt`. */
+  predict(duration = 6, dt = 1 / 30) {
+    const s = this.clone();
+    const out = [];
+    let t = 0;
+    while (t < duration && !s.stopped) {
+      out.push({ t, pos: s.pos.clone(), bounced: s.bounces > 0, y: s.pos.y });
+      s.step(dt, null);
+      t += dt;
+    }
+    out.push({ t, pos: s.pos.clone(), bounced: s.bounces > 0, y: s.pos.y, stopped: true });
+    return out;
+  }
+
+  /** Time & state when the ball first crosses plane z = zPlane moving towards -z. */
+  predictCrossing(zPlane, maxT = 3) {
+    const s = this.clone();
+    let t = 0;
+    const h = 1 / 480;
+    let prev = s.pos.clone();
+    while (t < maxT) {
+      s.step(h, null);
+      t += h;
+      if (s.pos.z <= zPlane && prev.z > zPlane) {
+        const f = (prev.z - zPlane) / (prev.z - s.pos.z);
+        const p = prev.clone().lerp(s.pos, f);
+        return { t: t - h * (1 - f), pos: p, vel: s.vel.clone(), bounced: s.bounces > 0 };
+      }
+      if (s.stopped) break;
+      prev.copy(s.pos);
+    }
+    return null;
+  }
+}
+
+/**
+ * Solves the launch velocity so a delivery released at `from` at `speed` (m/s) pitches at
+ * `target` (x,z), accounting for drag and swing. A few shooting iterations are plenty.
+ */
+export function solveDelivery(from, target, speed, swing) {
+  const horiz = Math.hypot(target.x - from.x, target.z - from.z);
+  const make = (vy, aimX) => {
+    const vh = Math.sqrt(Math.max(1, speed * speed - vy * vy));
+    const d = new THREE.Vector3(aimX - from.x, 0, target.z - from.z).normalize();
+    const b = new BallState();
+    b.pos.copy(from);
+    b.vel.set(d.x * vh, vy, d.z * vh);
+    b.swing = swing;
+    return b;
+  };
+  const land = (b) => {
+    const s = b.clone();
+    let tt = 0;
+    while (s.bounces === 0 && tt < 4) { s.substep(1 / 480, null); tt += 1 / 480; }
+    return { ex: s.pos.x - target.x, ez: s.pos.z - target.z };
+  };
+  const t0 = horiz / speed;
+  let vyA = (BALL_RADIUS - from.y + 0.5 * G * t0 * t0) / t0;
+  let aimX = target.x;
+  let rA = land(make(vyA, aimX));
+  let vyB = vyA + 0.4;
+  let rB = land(make(vyB, aimX));
+  for (let it = 0; it < 10; it++) {
+    if (Math.abs(rB.ez) < 0.01 && Math.abs(rB.ex) < 0.01) break;
+    const denom = rB.ez - rA.ez;
+    let vyN = Math.abs(denom) > 1e-6 ? vyB - rB.ez * (vyB - vyA) / denom : vyB + 0.1;
+    vyN = THREE.MathUtils.clamp(vyN, -speed * 0.6, speed * 0.6);
+    aimX -= rB.ex;
+    vyA = vyB; rA = rB;
+    vyB = vyN; rB = land(make(vyB, aimX));
+  }
+  return make(vyB, aimX);
+}

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#120a2e" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>NPL – Nammo Premier League</title>
+    <meta name="claude:search" content="NPL (Nammo Premier League) is a 3D T20 cricket game played at night under stadium floodlights. Swipe to bat against an AI bowler, set line and length to bowl at an AI batter, or play a quick two-innings match. Broadcast-style camera, scoreboard, replays and a cheering crowd, similar to mobile cricket games." />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- Loading -->
+    <div id="loading" class="screen">
+      <div class="brand"><span class="brand-p">NAMMO</span><span class="brand-c">PREMIER LEAGUE</span><span class="brand-3d">NPL</span></div>
+      <div class="load-bar"><div id="load-fill"></div></div>
+      <div id="load-text">Building stadium…</div>
+    </div>
+
+    <!-- Portrait warning -->
+    <div id="rotate" class="screen">
+      <div class="rotate-icon">⟳</div>
+      <p>Rotate your device to landscape</p>
+    </div>
+
+    <!-- Main menu -->
+    <div id="menu" class="screen hidden">
+      <div class="menu-inner">
+        <div class="brand small"><span class="brand-p">NAMMO</span><span class="brand-c">PREMIER LEAGUE</span><span class="brand-3d">NPL</span></div>
+        <div class="fixture"><span class="team t1">MUM MAVERICKS</span><span class="vs">VS</span><span class="team t2">CHENNAI CHARGERS</span></div>
+        <div class="menu-buttons">
+          <button class="btn primary" data-mode="match">QUICK MATCH</button>
+          <button class="btn" data-mode="batting">BATTING PRACTICE</button>
+          <button class="btn" data-mode="bowling">BOWLING PRACTICE</button>
+        </div>
+        <div class="menu-row">
+          <label>Overs per innings
+            <select id="overs-select"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="5">5</option></select>
+          </label>
+          <button class="btn ghost" id="settings-open">⚙ SETTINGS</button>
+          <button class="btn ghost hidden" id="install-btn">⬇ INSTALL APP</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settings" class="screen hidden">
+      <div class="panel">
+        <h2>Settings</h2>
+        <div class="setting">
+          <span>Graphics</span>
+          <div class="seg" id="quality-seg">
+            <button data-q="auto">AUTO</button><button data-q="low">LOW</button><button data-q="medium">MED</button><button data-q="high">HIGH</button><button data-q="ultra">ULTRA</button>
+          </div>
+        </div>
+        <div class="setting">
+          <span>Frame rate</span>
+          <div class="seg" id="fps-seg"><button data-fps="30">30</button><button data-fps="60">60</button></div>
+        </div>
+        <div class="setting">
+          <span>Adaptive resolution</span>
+          <div class="seg" id="adaptive-seg"><button data-a="1">ON</button><button data-a="0">OFF</button></div>
+        </div>
+        <div class="setting">
+          <span>Sound</span>
+          <div class="seg" id="sound-seg"><button data-s="1">ON</button><button data-s="0">OFF</button></div>
+        </div>
+        <div class="setting">
+          <span>Replays</span>
+          <div class="seg" id="replay-seg"><button data-r="auto">HIGHLIGHTS</button><button data-r="off">OFF</button></div>
+        </div>
+        <div class="setting"><span>Renderer</span><span id="gpu-info" class="muted">–</span></div>
+        <button class="btn primary" id="settings-close">DONE</button>
+      </div>
+    </div>
+
+    <!-- In-game HUD -->
+    <div id="hud" class="hidden">
+      <div id="top-bar">
+        <button class="icon-btn" id="pause-btn" aria-label="Pause">❚❚</button>
+        <div id="mode-label">BATTING PRACTICE</div>
+        <div class="top-right">
+          <span id="fps-meter"></span>
+          <button class="icon-btn" id="cam-btn" aria-label="Camera">🎥</button>
+          <button class="icon-btn" id="replay-btn" aria-label="Replay">⟲</button>
+        </div>
+      </div>
+
+      <div id="speed-gun" class="hidden"><span id="speed-val">0.0</span><small>KM/H</small><em id="delivery-name"></em></div>
+
+      <div id="banner" class="hidden"><div id="banner-main"></div><div id="banner-sub"></div></div>
+      <div id="timing" class="hidden"></div>
+
+      <!-- Broadcast scoreboard -->
+      <div id="scoreboard">
+        <div class="sb-team"><span id="sb-team">MUM</span></div>
+        <div class="sb-score"><span id="sb-runs">0</span><span class="sb-slash">-</span><span id="sb-wkts">0</span></div>
+        <div class="sb-overs"><span id="sb-overs">0.0</span><small>OVERS</small></div>
+        <div class="sb-players">
+          <div><span class="dot-bat">▶</span><span id="sb-bat1">Batter</span><b id="sb-bat1-score">0 (0)</b></div>
+          <div class="muted"><span id="sb-bat2">Batter</span><b id="sb-bat2-score">0 (0)</b></div>
+        </div>
+        <div class="sb-bowler"><span id="sb-bowler">Bowler</span><b id="sb-bowl-fig">0-0</b><div id="sb-this-over"></div></div>
+        <div class="sb-extra" id="sb-extra">RR 0.00</div>
+      </div>
+
+      <!-- Batting controls -->
+      <div id="bat-controls" class="hidden">
+        <div class="hint" id="bat-hint">SWIPE in the direction you want to hit · TAP to defend</div>
+        <button class="pill" id="loft-btn">LOFT <span>OFF</span></button>
+        <div class="foot-toggle">
+          <button class="pill small" data-foot="front">FRONT FOOT</button>
+          <button class="pill small active" data-foot="auto">AUTO</button>
+          <button class="pill small" data-foot="back">BACK FOOT</button>
+        </div>
+      </div>
+
+      <!-- Bowling controls -->
+      <div id="bowl-controls" class="hidden">
+        <div class="hint" id="bowl-hint">1 · Choose delivery &nbsp; 2 · Drag the marker on the pitch &nbsp; 3 · Hit BOWL and stop the meter in the green</div>
+        <div class="delivery-types" id="delivery-types">
+          <button data-type="pace" class="active">PACE</button>
+          <button data-type="inswing">INSWING</button>
+          <button data-type="outswing">OUTSWING</button>
+          <button data-type="cutter">CUTTER</button>
+          <button data-type="offspin">OFF SPIN</button>
+          <button data-type="legspin">LEG SPIN</button>
+        </div>
+        <div class="bowl-side">
+          <div class="meter" id="bowl-meter"><div class="meter-zone"></div><div class="meter-needle" id="meter-needle"></div></div>
+          <button class="bowl-btn" id="bowl-btn">BOWL</button>
+          <div class="side-toggle"><button class="pill small active" data-side="over">OVER</button><button class="pill small" data-side="round">ROUND</button></div>
+        </div>
+      </div>
+
+      <button class="btn primary hidden" id="next-btn">NEXT BALL ▸</button>
+    </div>
+
+    <!-- Pause -->
+    <div id="pause" class="screen hidden">
+      <div class="panel">
+        <h2>Paused</h2>
+        <button class="btn primary" id="resume-btn">RESUME</button>
+        <button class="btn" id="pause-settings">SETTINGS</button>
+        <button class="btn ghost" id="quit-btn">MAIN MENU</button>
+      </div>
+    </div>
+
+    <!-- Innings break / result -->
+    <div id="result" class="screen hidden">
+      <div class="panel wide">
+        <h2 id="result-title">Innings Break</h2>
+        <p id="result-text"></p>
+        <button class="btn primary" id="result-btn">CONTINUE</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
