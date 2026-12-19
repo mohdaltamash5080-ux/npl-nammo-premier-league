@@ -62,6 +62,20 @@ export class Wickets {
     return Math.abs(p.x) < STUMP_SPACING + STUMP_RADIUS + radius;
   }
 
+  /**
+   * Swept test along the ball's path this frame (p0 → p1). A fast ball moves ~0.6 m per frame,
+   * further than the stumps are deep, so a point test alone lets it tunnel through.
+   */
+  sweptHit(p0, p1, radius = 0.036) {
+    if (this.broken) return false;
+    if (this.hitTest(p1, radius)) return true;
+    const z = this.z;
+    if ((p0.z - z) * (p1.z - z) > 0) return false; // didn't cross the stumps' plane
+    const f = (p0.z - z) / ((p0.z - p1.z) || 1e-6);
+    const x = p0.x + (p1.x - p0.x) * f, y = p0.y + (p1.y - p0.y) * f;
+    return y >= 0 && y <= STUMP_HEIGHT + 0.03 + radius && Math.abs(x) < STUMP_SPACING + STUMP_RADIUS + radius;
+  }
+
   break(ballVel) {
     if (this.broken) return;
     this.broken = true;

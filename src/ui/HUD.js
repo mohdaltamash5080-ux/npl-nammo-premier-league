@@ -69,6 +69,7 @@ export class HUD {
     $('sb-bowl-fig').textContent = `${b.wkts}-${b.runs} (${Math.floor(b.balls / 6)}.${b.balls % 6})`;
     $('sb-this-over').innerHTML = inn.thisOver.slice(-6).map((o) => `<span class="${o.cls}">${o.mark}</span>`).join('');
     $('sb-extra').textContent = match.needText();
+    $('sb-extra').classList.toggle('free-hit', !!inn.freeHit);
     $('sb-team').parentElement.style.background = inn.bat.id === 'A'
       ? 'linear-gradient(180deg,#1a6cff,#0b3fa8)' : 'linear-gradient(180deg,#f4c20d,#b58a00)';
   }

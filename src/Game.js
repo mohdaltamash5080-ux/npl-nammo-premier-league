@@ -19,6 +19,14 @@ const STRIKER_HOME = new THREE.Vector3(0.36, 0, -9.35);
 const BATTER_YAW = -Math.PI / 2;
 const NON_STRIKER_HOME = new THREE.Vector3(1.15, 0, 9.5);
 
+// Extras (IPL / T20 playing conditions)
+const POPPING = 8.84;          // popping crease distance from the middle of the pitch
+const WIDE_LINE = 0.89;        // painted wide guideline, either side of middle stump (off side)
+const LEG_WIDE = 0.6;          // passes behind the batter's legs down the leg side
+const WAIST_HEIGHT = 1.0;      // full toss above waist height → no-ball
+const SHOULDER_HEIGHT = 1.45;  // short ball above shoulder height counts as a bouncer
+const MAX_BOUNCERS = 2;        // per over (IPL allows two)
+
 export const DELIVERIES = {
   pace: { name: 'PACE', kph: [134, 149], swing: 0, turn: 0, seam: 0.35 },
   inswing: { name: 'INSWINGER', kph: [126, 141], swing: 2.1, turn: 0, seam: 0.15 },
@@ -180,6 +188,10 @@ export class Game {
     this.fielding.reset();
     this.firstBounce = null;
     this.keeperCollect = false;
+    this.noBall = null;
+    this.creaseCross = null;
+    this.contactMade = false;
+    if (this.match?.inn.freeHit) this.hud.banner('FREE HIT', 'Batter can\'t be bowled or caught', { ms: 2200 });
 
     // batters
     this.striker.place(STRIKER_HOME.x, STRIKER_HOME.z, BATTER_YAW);
@@ -263,9 +275,9 @@ export class Game {
     let z;
     if (base.spin) z = r < 0.15 ? -8.2 : r < 0.75 ? rand(-7.4, -5.6) : rand(-5.4, -4.2);
     else z = r < 0.1 ? rand(-9.6, -9.1) : r < 0.35 ? rand(-8.2, -6.8) : r < 0.75 ? rand(-6.6, -4.4) : r < 0.92 ? rand(-3.8, -1.8) : rand(-0.5, 1.5);
-    const x = THREE.MathUtils.clamp(-0.14 + gauss() * 0.22 - (type === 'inswing' ? 0.25 : 0) + (type === 'outswing' ? 0.12 : 0) - (type === 'offspin' ? 0.2 : 0) + (type === 'legspin' ? 0.25 : 0), -0.85, 0.6);
+    const x = THREE.MathUtils.clamp(-0.14 + gauss() * 0.22 - (type === 'inswing' ? 0.25 : 0) + (type === 'outswing' ? 0.12 : 0) - (type === 'offspin' ? 0.2 : 0) + (type === 'legspin' ? 0.25 : 0) - (type === 'cutter' ? 0.18 : 0), -0.85, 0.6);
     const kph = rand(base.kph[0], base.kph[1]);
-    return { ...base, type, target: new THREE.Vector3(x, 0, z), kph, side: Math.random() < 0.8 ? 'over' : 'round', accuracy: 1 };
+    return { ...base, type, target: new THREE.Vector3(x, 0, z), kph, side: Math.random() < 0.8 ? 'over' : 'round', accuracy: 1, overstep: Math.random() < 0.03 };
   }
 
   // ------------------------------------------------------------------ user input
@@ -340,6 +352,7 @@ export class Game {
     d.target = this.aimTarget.clone().add(new THREE.Vector3(Math.cos(a) * miss * 0.6, 0, Math.sin(a) * miss));
     d.kph = kph;
     d.accuracy = accuracy;
+    d.overstep = v > 0.91; // pushed too hard → front foot over the popping crease
     this.meterRunning = false;
     this.hud.el.bowlBtn.textContent = accuracy > 0.95 ? 'PERFECT' : accuracy > 0.6 ? 'GOOD' : 'LOOSE';
     this.hud.timing(accuracy > 0.95 ? 'PERFECT RELEASE' : accuracy > 0.6 ? 'GOOD RELEASE' : 'LOOSE RELEASE', accuracy > 0.95 ? 'perfect' : accuracy > 0.6 ? 'good' : 'poor');
@@ -469,6 +482,7 @@ export class Game {
     const v = dir.multiplyScalar(speed * Math.cos(elev * D2R));
     v.y = speed * Math.sin(elev * D2R);
     this.ball.vel.copy(v);
+    this.contactMade = true;
     this.ball.hit = true;
     this.ball.bounces = 0;
     this.ball.rolling = false;
@@ -501,6 +515,7 @@ export class Game {
       const need = inn.target - inn.runs, left = Math.max(1, inn.overs * 6 - inn.balls);
       aggression = THREE.MathUtils.clamp(need / left / 2, 0.1, 0.95);
     }
+    if (inn.freeHit || this.noBall) aggression = Math.max(aggression, 0.9); // nothing to lose
     const d = this.delivery;
     // difficulty raises timing error
     const goodLength = bounceZ > -7.0 && bounceZ < -4.4 ? 1 : 0;
@@ -604,13 +619,23 @@ export class Game {
     let runs = 0, boundary = 0;
     if (o.boundary) { runs = o.boundary; boundary = o.boundary; }
     else if (!o.wicket) runs = this.running.completed;
-    const res = { runs, boundary, wicket: o.wicket || false };
+    const wasFreeHit = this.match.inn.freeHit;
+    const wide = !this.noBall && !o.wicket && this.isWide();
+    const extra = this.noBall ? 'nb' : wide ? 'wd' : null;
+    const res = { runs, boundary, wicket: o.wicket || false, extra };
     const rec = this.match.record(res);
     this.hud.scoreboard(this.match);
     const inn = this.match.inn;
     const W = this.stadium;
     const batterPOV = !this.userBowling;
-    if (o.wicket) {
+    if (o.wicket && !rec.wicket) {
+      // reprieve: bowled / caught off a no-ball or a free hit
+      this.hud.banner('NOT OUT!', extra === 'nb' ? 'NO BALL – FREE HIT NEXT' : 'FREE HIT', { ms: 2600 });
+      W.showOnScreen('NOT OUT', extra === 'nb' ? 'NO BALL' : 'FREE HIT', '#ff7a18');
+      W.cheer(1, 3);
+      this.audio.cheer(0.8, 2.5);
+      this.umpire.play(extra === 'nb' ? C.UMPIRE_NOBALL : C.UMPIRE_STAND, { fade: 0.2 });
+    } else if (rec.wicket) {
       this.hud.banner('OUT!', o.wicket === 'bowled' ? 'BOWLED' : `CAUGHT · ${o.by.toUpperCase()}`, { out: true, ms: 2600 });
       W.showOnScreen('WICKET', o.wicket.toUpperCase(), '#b5002a');
       W.cheer(batterPOV ? 0.5 : 1, 3);
@@ -623,7 +648,8 @@ export class Game {
       const hero = o.wicket === 'caught' && o.actor ? o.actor : this.bowler;
       this.cam.set('orbit', { subject: hero.pos.clone(), orbitStart: Math.PI * 0.8 });
     } else if (boundary) {
-      this.hud.banner(boundary === 6 ? 'SIX!' : 'FOUR!', boundary === 6 ? `${Math.round(this.maxDist || 70)} M` : 'TO THE ROPE', { ms: 2600 });
+      const tail = extra === 'nb' ? ' · + NO BALL' : wasFreeHit ? ' · FREE HIT' : '';
+      this.hud.banner(boundary === 6 ? 'SIX!' : 'FOUR!', (boundary === 6 ? `${Math.round(this.maxDist || 70)} M` : 'TO THE ROPE') + tail, { ms: 2600 });
       W.showOnScreen(boundary === 6 ? 'SIX' : 'FOUR', `${inn.bat.short} ${inn.runs}/${inn.wkts}`, boundary === 6 ? '#ff2e88' : '#1a6cff');
       W.cheer(1, 4);
       this.audio.cheer(boundary === 6 ? 1 : 0.8, 3.5);
@@ -632,6 +658,14 @@ export class Game {
       this.striker.play(C.BAT_CELEBRATE, { fade: 0.3 });
       this.strikerSwing.setMode('raise');
       this.cam.set('orbit', { subject: this.striker.pos.clone(), orbitStart: Math.PI * 0.35 });
+    } else if (extra === 'wd') {
+      this.hud.banner('WIDE', `+${1 + runs} RUN${runs ? 'S' : ''}`, { ms: 1800 });
+      W.showOnScreen('WIDE', `${inn.bat.short} ${inn.runs}/${inn.wkts}`, '#ff7a18');
+      this.umpire.play(C.UMPIRE_WIDE, { fade: 0.2 });
+    } else if (extra === 'nb') {
+      this.hud.banner('NO BALL', `+${1 + runs} RUN${runs ? 'S' : ''} · FREE HIT NEXT`, { ms: 2000 });
+      W.showOnScreen('NO BALL', 'FREE HIT NEXT', '#ff7a18');
+      this.umpire.play(C.UMPIRE_NOBALL, { fade: 0.2 });
     } else if (runs > 0) {
       this.hud.banner(`${runs} RUN${runs > 1 ? 'S' : ''}`, '', { ms: 1500 });
     } else if (o.dot) {
@@ -641,7 +675,23 @@ export class Game {
       setTimeout(() => { this.hud.banner('END OF OVER', `${inn.bat.short} ${inn.runs}/${inn.wkts}`, { ms: 1800 }); this.match.startOver(); this.hud.scoreboard(this.match); }, 2600);
     }
     this.inningsOver = rec.inningsOver;
-    this.highlight = !!(o.wicket || boundary);
+    this.highlight = !!(rec.wicket || boundary);
+  }
+
+  /** Wide: not touched by the bat and passed outside the wide guideline (off) or down the leg side. */
+  isWide() {
+    if (this.contactMade || !this.creaseCross) return false;
+    const x = this.creaseCross.x;
+    return x < -(WIDE_LINE + BALL_RADIUS) || x > LEG_WIDE;
+  }
+
+  callNoBall(reason) {
+    if (this.noBall) return;
+    this.noBall = reason;
+    const why = { overstep: 'FRONT FOOT', beamer: 'ABOVE WAIST', bouncer: '3RD BOUNCER' }[reason] || '';
+    this.hud.timing(`NO BALL · ${why}`, 'poor');
+    this.umpire.play(C.UMPIRE_NOBALL, { fade: 0.15 });
+    this.audio.click();
   }
 
   playReplay() {
@@ -826,13 +876,27 @@ export class Game {
     this.ballMode = 'free';
     this.phase = 'flight';
     this.hud.speed(d.kph, d.name);
+    if (d.overstep) this.callNoBall('overstep');
     if (this.userBowling) this.planAIShot();
     this.cam.set('delivery');
   }
 
   updateFlight(dt) {
     const events = [];
+    const prevZ = this.ball.pos.z;
+    this.prevBallPos = (this.prevBallPos || new THREE.Vector3()).copy(this.ball.pos);
     this.ball.step(dt, events);
+    // the ball reaches the striker's popping crease: judge line (wides), beamers and bouncers
+    if (!this.creaseCross && !this.ball.hit && prevZ > -POPPING && this.ball.pos.z <= -POPPING) {
+      const c = { x: this.ball.pos.x, y: this.ball.pos.y, bounced: this.ball.bounces > 0 };
+      this.creaseCross = c;
+      if (!c.bounced && c.y > WAIST_HEIGHT) this.callNoBall('beamer');
+      else if (c.bounced && c.y > SHOULDER_HEIGHT) {
+        const inn = this.match.inn;
+        inn.bouncers = (inn.bouncers || 0) + 1;
+        if (inn.bouncers > MAX_BOUNCERS) this.callNoBall('bouncer');
+      }
+    }
     for (const e of events) {
       if (e.type === 'bounce') {
         this.audio.bounce();
@@ -854,9 +918,9 @@ export class Game {
       this.resolveContact();
       if (this.phase === 'live') return;
     }
-    // stumps
+    // stumps (swept along this frame's path so fast balls can't tunnel through)
     const W = this.stadium.wickets.striker;
-    if (W.hitTest(p)) {
+    if (W.sweptHit(this.prevBallPos, p)) {
       W.break(this.ball.vel);
       this.audio.stumps();
       this.ball.vel.multiplyScalar(0.35);
@@ -885,6 +949,7 @@ export class Game {
     this.liveTimer += dt;
     if (this.ballMode === 'free') {
       const events = [];
+      this.prevLivePos = (this.prevLivePos || new THREE.Vector3()).copy(this.ball.pos);
       this.ball.step(dt, events);
       for (const e of events) if (e.type === 'bounce' && e.first) this.audio.bounce();
       const p = this.ball.pos;
@@ -910,7 +975,7 @@ export class Game {
       if (r > 75) { this.ball.vel.set(0, 0, 0); this.ball.stopped = true; }
       // stumps can still be hit by a deflection (played on)
       const W = this.stadium.wickets.striker;
-      if (this.ball.edged && !this.ball.thrown && W.hitTest(p) && this.liveTimer < 0.6) {
+      if (this.ball.edged && !this.ball.thrown && W.sweptHit(this.prevLivePos, p) && this.liveTimer < 0.6) {
         W.break(this.ball.vel);
         this.audio.stumps();
         this.endBall({ wicket: 'bowled' });

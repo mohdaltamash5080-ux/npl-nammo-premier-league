@@ -272,3 +272,18 @@ export const WALK = {
     { t: 0.825, p: P({ hipR: [-4, 0, -3], kneeR: [10, 0, 0], hipL: [-18, 0, 3], kneeL: [45, 0, 0], spine: [3, 0, 0], pelvisPos: [0, 0.985, 0] }) },
   ],
 };
+
+export const UMPIRE_WIDE = {
+  duration: 2, loop: true,
+  keys: [
+    { t: 0, p: P({ shoulderL: [0, 0, 88], shoulderR: [0, 0, -88], elbowL: [0, 0, 0], elbowR: [0, 0, 0] }) },
+    { t: 1, p: P({ shoulderL: [0, 0, 90], shoulderR: [0, 0, -90], elbowL: [-2, 0, 0], elbowR: [-2, 0, 0], spine: [2, 0, 0] }) },
+  ],
+};
+export const UMPIRE_NOBALL = {
+  duration: 2, loop: true,
+  keys: [
+    { t: 0, p: P({ shoulderR: [0, 0, -88], elbowR: [0, 0, 0], spine: [0, -6, 0] }) },
+    { t: 1, p: P({ shoulderR: [0, 0, -90], elbowR: [-3, 0, 0], spine: [0, -6, 0] }) },
+  ],
+};

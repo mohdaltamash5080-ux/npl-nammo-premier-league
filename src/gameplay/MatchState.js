@@ -21,6 +21,8 @@ class Innings {
     this.bowl = bowlingTeam;
     this.overs = overs;
     this.runs = 0; this.wkts = 0; this.balls = 0; this.extras = 0;
+    this.freeHit = false;
+    this.bouncers = 0; // short balls above shoulder height this over (IPL: max 2)
     this.batters = battingTeam.players.map((n) => ({ name: n, runs: 0, balls: 0, fours: 0, sixes: 0, out: false }));
     this.striker = 0; this.nonStriker = 1; this.nextIn = 2;
     this.bowlerIdx = 10;
@@ -53,38 +55,67 @@ export class MatchState {
   get userBatting() { return this.inn.bat === this.userTeam; }
 
   /**
-   * Records a legal delivery. outcome: { runs, boundary: 4|6|0, wicket: false|'bowled'|'caught'|… }
-   * Returns { overComplete, inningsOver }.
+   * Records one delivery.
+   * outcome: { runs, boundary: 4|6|0, wicket: false|'bowled'|'caught', extra: null|'wd'|'nb' }
+   *  - Wide: 1 penalty run (+ any runs completed) to extras; not a legal ball, not faced by the batter.
+   *  - No-ball: 1 penalty run to extras, runs off the bat go to the batter; not a legal ball but the
+   *    batter has faced it; the batter cannot be bowled or caught; the next delivery is a FREE HIT.
+   *  - On a free hit the batter cannot be bowled or caught either; it carries over through wides/no-balls.
+   * Returns { overComplete, inningsOver, legal }.
    */
   record(outcome) {
     const inn = this.inn;
     const s = inn.batters[inn.striker];
     const b = inn.bowler;
-    inn.balls++; b.balls++; s.balls++;
-    inn.runs += outcome.runs; s.runs += outcome.runs; b.runs += outcome.runs;
-    if (outcome.boundary === 4) s.fours++;
-    if (outcome.boundary === 6) s.sixes++;
-    let mark = String(outcome.runs || '•');
-    if (outcome.wicket) {
-      inn.wkts++; b.wkts++; s.out = outcome.wicket;
+    const extra = outcome.extra || null;
+    const legal = !extra;
+    let runs = outcome.runs || 0;
+    // no dismissals (bowled / caught) on a no-ball or a free hit
+    const wicket = outcome.wicket && !extra && !inn.freeHit ? outcome.wicket : false;
+
+    let mark;
+    if (extra === 'wd') {
+      const total = 1 + runs;
+      inn.runs += total; inn.extras += total; b.runs += total;
+      mark = total > 1 ? `${total}wd` : 'wd';
+    } else if (extra === 'nb') {
+      inn.runs += 1 + runs; inn.extras += 1; b.runs += 1 + runs;
+      s.runs += runs; s.balls++;
+      if (outcome.boundary === 4) s.fours++;
+      if (outcome.boundary === 6) s.sixes++;
+      mark = runs ? `${runs}nb` : 'nb';
+    } else {
+      inn.balls++; b.balls++; s.balls++;
+      inn.runs += runs; s.runs += runs; b.runs += runs;
+      if (outcome.boundary === 4) s.fours++;
+      if (outcome.boundary === 6) s.sixes++;
+      mark = String(runs || '•');
+    }
+    if (wicket) {
+      inn.wkts++; b.wkts++; s.out = wicket;
       mark = 'W';
       if (inn.nextIn < 11) inn.striker = inn.nextIn++;
-    } else if (outcome.runs % 2 === 1) {
+    } else if (runs % 2 === 1) {
       [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
     }
-    inn.thisOver.push({ mark, cls: outcome.wicket ? 'bw' : outcome.boundary === 6 ? 'b6' : outcome.boundary === 4 ? 'b4' : '' });
+    inn.thisOver.push({ mark, cls: wicket ? 'bw' : extra ? 'bx' : outcome.boundary === 6 ? 'b6' : outcome.boundary === 4 ? 'b4' : '' });
 
-    const overComplete = inn.balls % 6 === 0;
+    // free hit follows every no-ball and survives wides/no-balls until a legal ball is bowled
+    if (extra === 'nb') inn.freeHit = true;
+    else if (legal) inn.freeHit = false;
+
+    const overComplete = legal && inn.balls % 6 === 0;
     if (overComplete) {
       [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
       inn.bowlerIdx = inn.bowlerIdx === 10 ? 9 : 10;
+      inn.bouncers = 0;
     }
     let inningsOver = false;
     if (this.mode === 'match') {
       if (inn.wkts >= 10 || inn.balls >= inn.overs * 6) inningsOver = true;
       if (inn.target != null && inn.runs >= inn.target) inningsOver = true;
     }
-    return { overComplete, inningsOver };
+    return { overComplete, inningsOver, legal, wicket };
   }
 
   startOver() { this.inn.thisOver = []; }
@@ -116,7 +147,8 @@ export class MatchState {
 
   needText() {
     const inn = this.inn;
-    if (inn.target == null) return `RR ${inn.runRate.toFixed(2)}`;
+    if (inn.freeHit) return 'FREE HIT';
+    if (inn.target == null) return `RR ${inn.runRate.toFixed(2)} · EX ${inn.extras}`;
     const need = inn.target - inn.runs;
     const left = inn.overs * 6 - inn.balls;
     return `NEED ${Math.max(0, need)} OFF ${left}`;

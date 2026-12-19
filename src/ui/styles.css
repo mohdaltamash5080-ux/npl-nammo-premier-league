@@ -87,7 +87,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05030f; col
 #banner.out #banner-main { background: linear-gradient(180deg, #fff 10%, #ff4d6d 60%, #b5002a); -webkit-background-clip: text; background-clip: text; }
 @keyframes pop { from { transform: translateX(-50%) scale(0.4); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 
-#timing { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); font-size: 18px; font-weight: 900; letter-spacing: 3px; padding: 6px 16px; border-radius: 8px; background: var(--glass); animation: pop .3s ease-out; }
+#timing { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 18px; font-weight: 900; letter-spacing: 3px; padding: 6px 16px; border-radius: 8px; background: var(--glass); animation: pop .3s ease-out; }
 #timing.perfect { color: var(--teal); }
 #timing.good { color: var(--gold); }
 #timing.poor { color: #ff7a7a; }
@@ -107,10 +107,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05030f; col
 .sb-bowler { background: linear-gradient(180deg, #2a1470, #1b0d4a); flex-direction: column; justify-content: center; align-items: flex-start !important; font-size: 12px; gap: 3px; min-width: 150px; }
 .sb-bowler b { margin-left: 8px; color: var(--gold); }
 #sb-this-over { display: flex; gap: 3px; }
-#sb-this-over span { width: 17px; height: 17px; border-radius: 50%; background: rgba(255,255,255,0.15); font-size: 9px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
+#sb-this-over span { min-width: 17px; padding: 0 3px; height: 17px; border-radius: 50%; background: rgba(255,255,255,0.15); font-size: 9px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
 #sb-this-over span.b4 { background: #1a6cff; }
 #sb-this-over span.b6 { background: var(--pink); }
 #sb-this-over span.bw { background: #d6002e; }
+#sb-this-over span.bx { background: var(--orange); color: #1b0d3d; }
+.sb-extra.free-hit { background: linear-gradient(90deg, #ff2e55, var(--pink)); color: #fff; animation: pulse 0.9s ease-in-out infinite alternate; }
+@keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+.meter-nb { position: absolute; left: -2px; right: -2px; top: 0; height: 9%; border: 2px dashed #fff; border-radius: 12px 12px 4px 4px; }
+.meter-nb::after { content: 'NB'; position: absolute; right: 30px; top: -2px; font-size: 9px; font-weight: 900; color: #ff2e55; text-shadow: 0 0 4px #000; }
 .sb-extra { background: linear-gradient(90deg, var(--orange), var(--gold)); color: #1b0d3d; font-weight: 900; font-size: 13px; letter-spacing: 1px; }
 
 /* Batting controls */

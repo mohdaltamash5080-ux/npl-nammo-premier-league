@@ -27,6 +27,18 @@ Turn your phone to landscape. On Android/Chrome, use **⬇ INSTALL APP** in the 
 
 Timing is everything. A swipe starts the downswing, and the bat meets the ball about 0.14 s later. Swipe early and the ball goes squarer on the leg side; swipe late and it goes squarer on the off side. Badly mistimed shots give edges and skiers.
 
+### Extras & rules (IPL / T20 playing conditions)
+
+| Call | When | Scoring |
+|---|---|---|
+| **Wide** | The ball passes the popping crease outside the painted wide line on the off side (0.89 m from middle stump), or behind the batter's legs down the leg side, without touching the bat | +1 run to extras (+ any runs completed). Not a legal ball, so it is re-bowled. Not counted as a ball faced. |
+| **No-ball: front foot** | Bowler oversteps the popping crease. When you bowl, this happens if you stop the meter in the dashed **NB** zone at the top. AI bowlers overstep about 3% of the time. | +1 run to extras. Runs off the bat go to the batter. Not a legal ball, and the batter can't be bowled or caught. |
+| **No-ball: beamer** | Full toss that reaches the batter above waist height | as above |
+| **No-ball: 3rd bouncer** | More than two short balls above shoulder height in one over (IPL allows two) | as above |
+| **Free hit** | The next delivery after any no-ball. It carries over if that ball is itself a wide or no-ball. | The batter can't be bowled or caught. The scoreboard shows FREE HIT. |
+
+The umpire signals wides (both arms out), no-balls (one arm out), fours, sixes and outs. The over tracker shows `wd`/`nb` in orange, and the scoreboard shows the extras total. Byes, leg-byes, LBW and run-outs are not modelled yet.
+
 Desktop keys for testing: arrow keys / Q E Z C to hit, Space to defend, B to bowl.
 
 ## Features
